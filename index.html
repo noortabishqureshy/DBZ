@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <title>DBZ</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #05070d;
+            color: #fff;
+            font-family: 'Segoe UI', system-ui, sans-serif
+        }
+
+        #cam {
+            position: fixed;
+            width: 1px;
+            height: 1px;
+            opacity: 0;
+            pointer-events: none
+        }
+
+        #view {
+            position: fixed;
+            inset: 0;
+            display: block
+        }
+
+        #hud {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            display: none
+        }
+
+        #label {
+            position: absolute;
+            top: calc(env(safe-area-inset-top, 0px) + 22px);
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-family: Impact, 'Arial Black', sans-serif;
+            font-size: clamp(26px, 5vw, 56px);
+            letter-spacing: 3px;
+            color: #ffb347;
+            text-shadow: 0 0 12px #ff7a00, 0 0 30px #ff4d00, 2px 2px 0 #7a2400
+        }
+
+        #label.fire {
+            color: #bfeaff;
+            text-shadow: 0 0 14px #2e9bff, 0 0 40px #1a6dff, 2px 2px 0 #08306b
+        }
+
+        #label.aura {
+            color: #ffe66b;
+            text-shadow: 0 0 14px #ffc400, 0 0 40px #ff9d00, 2px 2px 0 #7a5200
+        }
+
+        #label.blue {
+            color: #d6f0ff;
+            text-shadow: 0 0 14px #36a8ff, 0 0 44px #1670ff, 2px 2px 0 #0a2c66
+        }
+
+        #bar {
+            position: absolute;
+            left: 50%;
+            top: calc(env(safe-area-inset-top, 0px) + 96px);
+            width: min(70vw, 360px);
+            height: 12px;
+            transform: translateX(-50%);
+            border: 2px solid rgba(255, 255, 255, .7);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, .45);
+            overflow: hidden
+        }
+
+        #fill {
+            height: 100%;
+            width: 0;
+            background: linear-gradient(90deg, #1e6fff, #7fe0ff, #fff)
+        }
+
+        #tips {
+            position: absolute;
+            left: 50%;
+            bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            justify-content: center;
+            width: min(94vw, 980px)
+        }
+
+        .tip {
+            padding: 8px 14px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, .55);
+            border: 1px solid rgba(255, 255, 255, .25);
+            font-size: clamp(11px, 1.6vw, 14px);
+            backdrop-filter: blur(4px)
+        }
+
+        .tip b {
+            color: #ffb347
+        }
+
+        #start {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            padding: 24px;
+            text-align: center;
+            background: radial-gradient(circle at 50% 40%, #1b2a52 0%, #05070d 70%)
+        }
+
+        #start h1 {
+            font-family: Impact, 'Arial Black', sans-serif;
+            font-size: clamp(34px, 8vw, 84px);
+            letter-spacing: 4px;
+            color: #ffb347;
+            text-shadow: 0 0 18px #ff7a00, 0 0 50px #ff4d00, 3px 3px 0 #7a2400
+        }
+
+        #go {
+            pointer-events: auto;
+            cursor: pointer;
+            border: 0;
+            padding: 16px 40px;
+            border-radius: 40px;
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 2px;
+            color: #2a1200;
+            background: linear-gradient(180deg, #ffd36b, #ff8a00);
+            box-shadow: 0 0 30px rgba(255, 140, 0, .6)
+        }
+
+        #go:disabled {
+            opacity: .6;
+            cursor: wait
+        }
+
+        #msg {
+            min-height: 22px;
+            color: #ff9d9d;
+            font-size: 14px
+        }
+    </style>
+</head>
+
+<body>
+    <video id="cam" playsinline muted></video>
+    <canvas id="view"></canvas>
+    <div id="hud">
+        <div id="label">SHOW YOUR ARMS AND HANDS</div>
+        <div id="bar">
+            <div id="fill"></div>
+        </div>
+        <div id="tips">
+            <div class="tip"><b>Charge</b> — hands together near your hip or chest, elbows bent</div>
+            <div class="tip"><b>Kamehameha</b> — hold until the bar fills and it fires</div>
+            <div class="tip"><b>Power Up</b> — elbows out, or raise both hands high. Hold 3s for Blue</div>
+            <div class="tip"><b>Keys</b> — hold C, F or P</div>
+        </div>
+    </div>
+    <div id="start">
+        <h1>KAMEHAMEHA</h1>
+        <button id="go">START CAMERA</button>
+        <div id="msg"></div>
+    </div>
+    <script>
+        const video = document.getElementById('cam');
+        const cv = document.getElementById('view');
+        const ctx = cv.getContext('2d');
+        const hud = document.getElementById('hud');
+        const label = document.getElementById('label');
+        const fill = document.getElementById('fill');
+        const startEl = document.getElementById('start');
+        const goBtn = document.getElementById('go');
+        const msg = document.getElementById('msg');
+
+        let W = 0, H = 0, dpr = 1;
+        function resize() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            W = window.innerWidth; H = window.innerHeight;
+            cv.width = Math.floor(W * dpr); cv.height = Math.floor(H * dpr);
+            cv.style.width = W + 'px'; cv.style.height = H + 'px';
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const rnd = (a, b) => a + Math.random() * (b - a);
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+        function angLerp(a, b, t) {
+            const d = ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+            return a + d * t;
+        }
+        function angle3(a, b, c) {
+            const v1 = [a.x - b.x, a.y - b.y, a.z - b.z], v2 = [c.x - b.x, c.y - b.y, c.z - b.z];
+            const m1 = Math.hypot(...v1), m2 = Math.hypot(...v2);
+            if (!m1 || !m2) return 0;
+            const d = (v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]) / (m1 * m2);
+            return Math.acos(clamp(d, -1, 1)) * 180 / Math.PI;
+        }
+        function angle2(a, b, c) {
+            const v1 = [a.x - b.x, a.y - b.y], v2 = [c.x - b.x, c.y - b.y];
+            const m1 = Math.hypot(...v1), m2 = Math.hypot(...v2);
+            if (!m1 || !m2) return 180;
+            const d = (v1[0] * v2[0] + v1[1] * v2[1]) / (m1 * m2);
+            return Math.acos(clamp(d, -1, 1)) * 180 / Math.PI;
+        }
+        function rayDist(x, y, dx, dy) {
+            const tx = dx > 1e-6 ? (W - x) / dx : dx < -1e-6 ? (-x) / dx : Infinity;
+            const ty = dy > 1e-6 ? (H - y) / dy : dy < -1e-6 ? (-y) / dy : Infinity;
+            return Math.max(0, Math.min(tx, ty));
+        }
+
+        let latest = null, latestAt = 0, running = false, poseModel = null;
+
+        function geo() {
+            const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+            const s = Math.max(W / vw, H / vh);
+            const dw = vw * s, dh = vh * s;
+            return { dw, dh, ox: (W - dw) / 2, oy: (H - dh) / 2 };
+        }
+
+        const HOLD_BLUE = 3;
+        const filt = {};
+        function euro(key, x, now) {
+            const f = filt[key];
+            if (!f || now - f.t > 300) { filt[key] = { x, d: 0, t: now }; return x }
+            const dt = Math.max((now - f.t) / 1000, 0.001);
+            const al = c => 1 / (1 + 1 / (2 * Math.PI * c * dt));
+            f.d = lerp(f.d, (x - f.x) / dt, al(1));
+            f.x = lerp(f.x, x, al(1.4 + 0.012 * Math.abs(f.d)));
+            f.t = now; return f.x;
+        }
+        function analysePose(lm, g) {
+            const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
+            const at = l => ({ x: g.ox + (1 - l.x) * g.dw, y: g.oy + l.y * g.dh });
+            const p = lm.map((l, i) => {
+                const q = at(l);
+                return { x: euro('x' + i, q.x, latestAt), y: euro('y' + i, q.y, latestAt), v: l.visibility ?? 1 };
+            });
+            const sw = Math.max(dist(p[11], p[12]), 30);
+            const msw = Math.max(Math.hypot((lm[11].x - lm[12].x) * vw, (lm[11].y - lm[12].y) * vh), 1);
+            const arm = (s, e, w, h) => {
+                const ang = angle2(p[s], p[e], p[w]);
+                const depth = ((lm[s].z || 0) - (lm[w].z || 0)) * vw / msw;
+                const palm = p[h].v > 0.3 ? { x: (p[w].x + p[h].x) / 2, y: (p[w].y + p[h].y) / 2 } : p[w];
+                const seen = p[w].v > 0.4 && palm.x > 0 && palm.x < W && palm.y > 0 && palm.y < H;
+                return { ang, palm, depth, seen };
+            };
+            const L = arm(11, 13, 15, 19), R = arm(12, 14, 16, 20);
+            const wd = dist(L.palm, R.palm) / sw;
+            const cx = (p[11].x + p[12].x) / 2, sy = (p[11].y + p[12].y) / 2;
+            const hy = p[23].v > 0.5 && p[24].v > 0.5 ? (p[23].y + p[24].y) / 2 : sy + sw * 1.5;
+            const flexed = (a, e) => a.ang > 15 && a.ang < 145 && Math.abs(p[e].x - cx) > sw * 0.4 &&
+                a.palm.y > sy - sw * 1.2 && a.palm.y < hy + sw * 0.6;
+            const raised = a => a.palm.y < sy - sw * 0.6;
+            const both = L.seen && R.seen;
+            return {
+                p, sw, L, R,
+                wd: both ? wd : 99, rawWd: wd,
+                depth: (L.depth + R.depth) / 2,
+                ok: p[11].v > 0.3 && p[12].v > 0.3,
+                power: both && wd > 1.2 && ((flexed(L, 13) && flexed(R, 14)) || (raised(L) && raised(R)))
+            };
+        }
+
+        const S = {
+            mode: 'idle', prevMode: 'idle', charge: 0, fireT: 0, bx: 0, by: 0, has: false, ang: 0, ref: 100,
+            lostAt: 0, flash: 0, flashCol: '200,230,255', shake: 0, aura: 0, auraT: 0, tier: 0, cool: 0,
+            needRelease: false, wfT: 0, wcT: 0, base: null, outT: 0, poseT: 0, poseOff: 0, P: null, impactT: 0, groundT: 0,
+            B: { cx: 0, cy: 0, sw: 200, feetY: 0, hr: 50, have: false }
+        };
+        const kb = { c: false, f: false, a: false };
+        const pin = [], ps = [], rings = [], rocks = [];
+
+        window.addEventListener('keydown', e => {
+            const k = e.key.toLowerCase();
+            if (k === 'c') kb.c = true;
+            if (k === 'f') kb.f = true;
+            if (k === 'p') kb.a = true;
+        });
+        window.addEventListener('keyup', e => {
+            const k = e.key.toLowerCase();
+            if (k === 'c') kb.c = false;
+            if (k === 'f') kb.f = false;
+            if (k === 'p') kb.a = false;
+        });
+
+        function startFire() {
+            S.mode = 'fire'; S.fireT = 0; S.flash = 1; S.flashCol = '200,230,255'; S.shake = 1; S.lostAt = 0; S.impactT = 0;
+            rings.push({ x: S.bx, y: S.by, r: 20, a: 1, c: '170,230,255' }, { x: S.bx, y: S.by, r: 0, a: 0.8, c: '255,255,255' });
+        }
+
+        function endFire(now) {
+            S.mode = 'idle'; S.charge = 0; S.fireT = 0; S.lostAt = 0; S.cool = now + 900; S.needRelease = true;
+        }
+
+        function updateBody(P) {
+            const p = P.p;
+            const sh = { x: (p[11].x + p[12].x) / 2, y: (p[11].y + p[12].y) / 2 };
+            const hv = p[23].v > 0.3 && p[24].v > 0.3;
+            const hp = hv ? { x: (p[23].x + p[24].x) / 2, y: (p[23].y + p[24].y) / 2 } : { x: sh.x, y: sh.y + P.sw * 1.4 };
+            let fy = H * 0.97;
+            const av = [p[27], p[28]].filter(a => a.v > 0.4);
+            if (av.length) fy = clamp(Math.max(...av.map(a => a.y)), 0, H * 0.98);
+            const hr = Math.max(dist(p[7], p[8]) * 0.6, P.sw * 0.28);
+            const t = { cx: (sh.x + hp.x) / 2, cy: (sh.y + hp.y) / 2, sw: P.sw, feetY: fy, hr };
+            const B = S.B;
+            if (!B.have) { Object.assign(B, t); B.have = true }
+            else { for (const k of Object.keys(t)) B[k] = lerp(B[k], t[k], 0.35) }
+        }
+
+        function update(dt, now) {
+            const g = geo();
+            let P = null;
+            if (latest && now - latestAt < 1500) P = analysePose(latest, g);
+            S.P = P;
+            if (P && P.ok) updateBody(P);
+            else if (!P) S.B.have = false;
+            if (!S.B.have) { Object.assign(S.B, { cx: W / 2, cy: H * 0.55, sw: H * 0.22, feetY: H * 0.97, hr: H * 0.06 }) }
+
+            let together = false, wantFire = false, wantCharge = false, flex = false, mid = null;
+            if (P && P.ok) {
+                mid = { x: (P.L.palm.x + P.R.palm.x) / 2, y: (P.L.palm.y + P.R.palm.y) / 2 };
+                together = P.wd < (S.mode === 'fire' ? 1.15 : S.mode === 'charge' ? 1.2 : 0.9);
+                const straight = Math.min(P.L.ang, P.R.ang) > (S.mode === 'fire' ? 125 : 145);
+                const push = S.base !== null && P.depth - S.base > (S.mode === 'fire' ? 0.4 : 0.8);
+                const ext = straight || push;
+                wantFire = together && ext;
+                wantCharge = together && !ext;
+                flex = P.power;
+            }
+            if (S.needRelease && !together) S.needRelease = false;
+            S.wfT = wantFire ? S.wfT + dt : 0;
+            S.wcT = wantCharge ? S.wcT + dt : 0;
+            if (wantCharge) S.base = S.base === null ? P.depth : lerp(S.base, P.depth, 0.1);
+            else if (S.mode === 'idle' || S.mode === 'aura') S.base = null;
+            let wf = (S.mode === 'fire' ? !!(P && P.ok && P.rawWd < 1.15 && S.fireT < 4) :
+                S.wfT > 0.2 || (together && S.charge >= 1)) && !S.needRelease;
+            let wc = S.wcT > 0.2 && !S.needRelease;
+            const kbShot = kb.c || kb.f;
+            if (kbShot) {
+                mid = { x: W * 0.35, y: H * 0.55 };
+                if (kb.f) { wf = true; wc = false; S.charge = Math.max(S.charge, 0.5) }
+                else { wc = true; wf = false }
+            }
+
+            if (flex || kb.a) { S.poseT += dt; S.poseOff = 0 }
+            else { S.poseOff += dt; if (S.poseOff > 0.5) S.poseT = 0 }
+            const auraOn = S.poseT > 0.25 && S.poseOff <= 0.5;
+
+            if (S.mode === 'fire') {
+                if (wf) S.lostAt = 0;
+                else if (!S.lostAt) S.lostAt = now;
+                if (S.lostAt && now - S.lostAt > 800 || S.fireT >= 4) endFire(now);
+            } else if (wf && S.charge > 0.5 && now > S.cool) {
+                if (mid && !S.has) { S.bx = mid.x; S.by = mid.y; S.has = true }
+                startFire();
+            } else if (wc || (S.mode === 'charge' && together)) {
+                S.lostAt = 0; S.mode = 'charge';
+            } else if (S.mode === 'charge') {
+                if (!S.lostAt) S.lostAt = now;
+                if (now - S.lostAt > 700) { S.lostAt = 0; S.mode = auraOn ? 'aura' : 'idle' }
+            } else {
+                S.mode = auraOn ? 'aura' : 'idle';
+            }
+
+            if (mid && (S.mode === 'charge' || S.mode === 'fire')) {
+                if (!S.has) { S.bx = mid.x; S.by = mid.y; S.has = true }
+                else {
+                    const k = 1 - Math.pow(0.0004, dt);
+                    S.bx = lerp(S.bx, mid.x, k); S.by = lerp(S.by, mid.y, k);
+                }
+                S.ref = lerp(S.ref, P ? P.sw * 0.5 : H * 0.1, 0.2);
+                let target = S.bx < W / 2 ? 0 : Math.PI;
+                if (kbShot) target = 0;
+                else if (P && P.ok) {
+                    const em = { x: (P.p[13].x + P.p[14].x) / 2, y: (P.p[13].y + P.p[14].y) / 2 };
+                    const vx = mid.x - em.x, vy = mid.y - em.y;
+                    if (Math.hypot(vx, vy) > P.sw * 0.35) target = Math.atan2(vy, vx);
+                }
+                S.ang = angLerp(S.ang, target, 1 - Math.pow(0.003, dt));
+            }
+            if (S.mode === 'idle' || S.mode === 'aura') S.has = false;
+
+            if (S.mode === 'charge') S.charge = Math.min(1, S.charge + dt * 0.5);
+            else if (S.mode === 'fire') S.charge = 1;
+            else S.charge = Math.max(0, S.charge - dt * 1.6);
+            fill.style.background = S.mode === 'aura' && !S.tier ? '#ffc400' : '';
+            if (S.mode === 'fire') S.fireT += dt;
+
+            if (S.mode === 'aura') {
+                S.auraT += dt;
+                const tier = S.poseT >= HOLD_BLUE ? 1 : 0;
+                if (tier !== S.tier) { S.tier = tier; S.flash = 0.8; S.flashCol = '170,220,255'; S.shake = 0.8 }
+            } else { S.auraT = 0; S.tier = 0 }
+            if (S.mode === 'aura' && S.prevMode !== 'aura') {
+                S.flash = 0.7; S.flashCol = '255,230,120'; S.shake = 0.8;
+                rings.push({ x: S.B.cx, y: S.B.feetY, r: 10, a: 1, c: '255,210,70', gr: true });
+            }
+            S.prevMode = S.mode;
+            S.aura = lerp(S.aura, S.mode === 'aura' ? 1 : 0, 1 - Math.pow(0.02, dt));
+            S.flash = Math.max(0, S.flash - dt * 2.2);
+            if (S.mode === 'fire') S.shake = Math.max(0.3, S.shake - dt * 1.5);
+            else if (S.mode === 'aura') S.shake = Math.max(0.12, S.shake - dt * 1.5);
+            else S.shake = Math.max(0, S.shake - dt * 2.5);
+        }
+
+        function glow(x, y, r, c0, c1) {
+            const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, c0); g.addColorStop(1, c1);
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+
+        function bolt(x, y, r, col, w) {
+            const a = rnd(0, Math.PI * 2);
+            const end = r * rnd(0.9, 1.6);
+            const steps = 7;
+            ctx.beginPath();
+            ctx.moveTo(x + Math.cos(a) * r * 0.2, y + Math.sin(a) * r * 0.2);
+            for (let i = 1; i <= steps; i++) {
+                const d = end * i / steps;
+                const j = rnd(-1, 1) * r * 0.18;
+                ctx.lineTo(x + Math.cos(a) * d - Math.sin(a) * j, y + Math.sin(a) * d + Math.cos(a) * j);
+            }
+            ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke();
+        }
+
+        function drawBall(x, y, R, t, k) {
+            glow(x, y, R * 3.2, `rgba(60,140,255,${0.45 * k})`, 'rgba(60,140,255,0)');
+            glow(x, y, R * 1.9, `rgba(120,210,255,${0.6 * k})`, 'rgba(120,210,255,0)');
+            ctx.save();
+            ctx.translate(x, y); ctx.rotate(t * 2);
+            const n = 16;
+            for (let i = 0; i < n; i++) {
+                const len = R * (1.6 + 0.8 * Math.sin(t * 9 + i * 2.1));
+                ctx.save();
+                ctx.rotate(i * Math.PI * 2 / n);
+                ctx.beginPath();
+                ctx.moveTo(0, -R * 0.12); ctx.lineTo(len, 0); ctx.lineTo(0, R * 0.12);
+                ctx.fillStyle = `rgba(170,230,255,${0.5 * k})`;
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.restore();
+            ctx.strokeStyle = `rgba(190,240,255,${0.6 * k})`; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.ellipse(x, y, R * 1.5, R * 0.5, t * 3, 0, Math.PI * 2); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(x, y, R * 1.5, R * 0.5, -t * 2.3 + 1.2, 0, Math.PI * 2); ctx.stroke();
+            glow(x, y, R, `rgba(255,255,255,${k})`, `rgba(120,220,255,${0.85 * k})`);
+            for (let i = 0; i < 4; i++)bolt(x, y, R * 1.5, `rgba(190,240,255,${0.8 * k})`, 2);
+        }
+
+        function drawBeam(x0, y0, ang, len, w, t, reach) {
+            ctx.save();
+            ctx.translate(x0, y0); ctx.rotate(ang);
+            const layers = [[1, 'rgba(30,110,255,0.28)'], [0.72, 'rgba(90,190,255,0.45)'], [0.45, 'rgba(180,235,255,0.7)'], [0.22, 'rgba(255,255,255,0.95)']];
+            const n = Math.max(2, Math.ceil(len / 12));
+            const cl = x => Math.sin(x * 0.011 - t * 12) * w * 0.07;
+            for (const [f, col] of layers) {
+                const hw = x => w * f * (0.88 + 0.12 * Math.sin(x * 0.025 - t * 22 + f * 3)) * Math.min(1, 0.35 + x / 120);
+                ctx.beginPath();
+                for (let i = 0; i <= n; i++) { const x = len * i / n; ctx.lineTo(x, cl(x) - hw(x)) }
+                for (let i = n; i >= 0; i--) { const x = len * i / n; ctx.lineTo(x, cl(x) + hw(x)) }
+                ctx.closePath();
+                ctx.fillStyle = col; ctx.fill();
+            }
+            ctx.beginPath();
+            for (let i = 0; i < 10; i++) {
+                const yy = (i / 9 - 0.5) * w * 1.3;
+                for (let s = -((t * 1600 + i * 137) % 320); s < len; s += 320) {
+                    if (s + 140 > 0) { ctx.moveTo(Math.max(0, s), yy); ctx.lineTo(Math.min(len, s + 140), yy) }
+                }
+            }
+            ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 2; ctx.stroke();
+            for (let k = 0; k < 14; k++) {
+                const x = (t * 1500 + k * 211) % Math.max(len, 1);
+                const y = Math.sin(k * 7 + t * 5) * w * 0.5;
+                glow(x, y, w * 0.35, 'rgba(255,255,255,0.35)', 'rgba(255,255,255,0)');
+            }
+            for (let b = 0; b < 3; b++) {
+                ctx.beginPath();
+                const top = Math.min(len, reach);
+                for (let x = 0; x <= top; x += 40) {
+                    const y = (b - 1) * w * 0.9 + rnd(-1, 1) * w * 0.35;
+                    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                }
+                ctx.strokeStyle = 'rgba(190,240,255,0.75)'; ctx.lineWidth = 2; ctx.stroke();
+            }
+            drawBall(0, 0, w * 1.5, t, 1);
+            drawBall(len, 0, w * 1.4, t, 1);
+            ctx.restore();
+        }
+
+        const fx = document.createElement('canvas'), fc = fx.getContext('2d');
+        function flameLayer(t, cx, base, half, col, alpha, seed) {
+            const n = 11, side = d => {
+                const pts = [];
+                for (let i = 0; i <= n; i++) {
+                    const u = i / n;
+                    const y = base - u * (base + H * 0.12);
+                    const x = half * (0.75 + 0.35 * Math.sin(u * Math.PI)) * (1 - 0.25 * u);
+                    const fl = 0.5 + 0.5 * Math.sin(t * 11 + i * 2.3 + seed + d);
+                    pts.push([cx + d * x * 0.88, y]);
+                    pts.push([cx + d * x * (1.02 + 0.22 * fl), y - H * (0.2 + 0.13 * fl)]);
+                }
+                return pts;
+            };
+            fc.beginPath();
+            fc.moveTo(cx - half * 0.4, base);
+            for (const q of side(-1)) fc.lineTo(q[0], q[1]);
+            for (const q of side(1).reverse()) fc.lineTo(q[0], q[1]);
+            fc.lineTo(cx + half * 0.4, base);
+            fc.closePath();
+            fc.fillStyle = `rgba(${col},${alpha})`;
+            fc.fill();
+        }
+
+        function clearSpot(x, y, rx, ry) {
+            fc.save();
+            fc.translate(x, y); fc.scale(rx, ry);
+            const g = fc.createRadialGradient(0, 0, 0, 0, 0, 1);
+            g.addColorStop(0, 'rgba(0,0,0,1)');
+            g.addColorStop(0.55, 'rgba(0,0,0,0.92)');
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            fc.fillStyle = g;
+            fc.beginPath(); fc.arc(0, 0, 1, 0, Math.PI * 2); fc.fill();
+            fc.restore();
+        }
+
+        function drawAura(g, t, dt) {
+            const B = S.B, P = S.P, a = S.aura;
+            const col = S.tier ? '60,160,255' : '255,205,30';
+            const hot = S.tier ? '215,242,255' : '255,250,185';
+            const deep = S.tier ? '20,60,200' : '190,140,0';
+            if (fx.width !== Math.round(W / 2) || fx.height !== Math.round(H / 2)) { fx.width = Math.round(W / 2); fx.height = Math.round(H / 2) }
+            fc.setTransform(0.5, 0, 0, 0.5, 0, 0);
+            fc.globalCompositeOperation = 'source-over';
+            fc.clearRect(0, 0, W, H);
+            const base = H * 1.05, half = Math.max(B.sw * 1.9, W * 0.17);
+            flameLayer(t, B.cx, base, half * 1.3, deep, 0.6, 0);
+            flameLayer(t, B.cx, base, half, col, 0.8, 2);
+            flameLayer(t, B.cx, base, half * 0.72, hot, 0.85, 4);
+            flameLayer(t, B.cx, base, half * 0.5, col, 0.55, 1);
+            fc.lineCap = 'round';
+            for (let i = 0; i < 34; i++) {
+                const x = B.cx + Math.sin(i * 91.7) * half;
+                const len = H * (0.07 + 0.1 * Math.abs(Math.sin(i * 5.3)));
+                const y = H - ((t * H * (0.9 + (i % 5) * 0.15) + i * 173) % (H + len * 2));
+                fc.strokeStyle = `rgba(${i % 3 ? hot : deep},0.6)`;
+                fc.lineWidth = 3 + (i % 4) * 2;
+                fc.beginPath(); fc.moveTo(x, y); fc.lineTo(x, y + len); fc.stroke();
+            }
+            fc.globalCompositeOperation = 'destination-out';
+            const sw = B.sw;
+            if (P && P.ok) {
+                const p = P.p;
+                clearSpot(p[0].x, p[0].y, sw * 0.8, sw * 1.05);
+                clearSpot((p[11].x + p[12].x) / 2, (p[11].y + p[12].y) / 2 + sw * 0.75, sw * 1.2, sw * 1.75);
+                for (const [i, j] of [[11, 13], [13, 15], [12, 14], [14, 16]]) {
+                    if (p[j].v < 0.3) continue;
+                    for (let k = 0.25; k <= 1; k += 0.25) clearSpot(lerp(p[i].x, p[j].x, k), lerp(p[i].y, p[j].y, k), sw * 0.55, sw * 0.55);
+                }
+            } else clearSpot(B.cx, B.cy, sw * 1.3, sw * 2);
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = `rgba(0,0,0,${0.3 * a})`;
+            ctx.fillRect(-20, -20, W + 40, H + 40);
+            ctx.globalAlpha = a;
+            ctx.filter = 'blur(3px)';
+            ctx.drawImage(fx, 0, 0, W, H);
+            ctx.restore();
+            glow(B.cx, B.feetY, sw * 2.2, `rgba(${col},${0.3 * a})`, `rgba(${col},0)`);
+
+            if (P && P.ok && Math.random() < 0.5) {
+                const j = [13, 14, 15, 16, 23, 24].filter(i => P.p[i].v > 0.4);
+                if (j.length) {
+                    const q = P.p[j[Math.floor(Math.random() * j.length)]];
+                    bolt(q.x, q.y, sw * 0.6, `rgba(${hot},${0.8 * a})`, 2);
+                }
+            }
+
+            S.groundT += dt;
+            if (S.groundT > 0.5 && a > 0.5) {
+                S.groundT = 0;
+                rings.push({ x: B.cx, y: B.feetY, r: 10, a: 0.8, c: col, gr: true });
+            }
+            if (Math.random() < dt * 10 * a) {
+                rocks.push({ x: B.cx + rnd(-1.6, 1.6) * sw, y: B.feetY, vx: rnd(-40, 40), vy: -rnd(160, 380), rot: rnd(0, 6), vr: rnd(-4, 4), s: rnd(3, 9), life: rnd(0.8, 1.6) });
+            }
+            if (Math.random() < a) ps.push({ x: B.cx + rnd(-2, 2) * sw, y: B.cy + rnd(-1, 2) * sw, vx: rnd(-30, 30), vy: -rnd(120, 320), life: rnd(0.5, 1.2), max: 1.2, col: hot, size: rnd(1.5, 3.5) });
+        }
+
+
+        function speedLines(cx, cy, t, col, alpha) {
+            const f = Math.floor(t * 22);
+            const far = Math.hypot(W, H);
+            ctx.lineCap = 'round';
+            for (let i = 0; i < 42; i++) {
+                const h = Math.sin(i * 127.1 + f * 31.7) * 43758.5453;
+                const r = h - Math.floor(h);
+                const a = i / 42 * Math.PI * 2 + r * 0.1;
+                const r1 = Math.min(W, H) * (0.3 + r * 0.25);
+                ctx.strokeStyle = `rgba(${col},${alpha * (0.5 + r * 0.5)})`;
+                ctx.lineWidth = 1 + r * 2.5;
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+                ctx.lineTo(cx + Math.cos(a) * far, cy + Math.sin(a) * far);
+                ctx.stroke();
+            }
+        }
+
+        let prev = performance.now(), lastLabel = '';
+
+        function render(now) {
+            const dt = Math.min(0.05, (now - prev) / 1000);
+            prev = now;
+            const t = now / 1000;
+            update(dt, now);
+            const g = geo();
+
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.globalCompositeOperation = 'source-over';
+            ctx.fillStyle = '#05070d'; ctx.fillRect(0, 0, W, H);
+
+            ctx.save();
+            if (S.shake > 0) ctx.translate(rnd(-1, 1) * S.shake * 9, rnd(-1, 1) * S.shake * 9);
+
+            if (video.readyState >= 2) {
+                ctx.save();
+                ctx.translate(g.ox + g.dw, g.oy); ctx.scale(-1, 1);
+                ctx.drawImage(video, 0, 0, g.dw, g.dh);
+                ctx.restore();
+            }
+            ctx.fillStyle = 'rgba(0,4,14,0.45)';
+            ctx.fillRect(-20, -20, W + 40, H + 40);
+            const vg = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.hypot(W, H) * 0.6);
+            vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+            ctx.fillStyle = vg; ctx.fillRect(-20, -20, W + 40, H + 40);
+
+            ctx.globalCompositeOperation = 'lighter';
+
+            if (S.P && S.P.ok) {
+                ctx.fillStyle = 'rgba(255,255,255,0.45)';
+                for (const q of [S.P.L.palm, S.P.R.palm]) { ctx.beginPath(); ctx.arc(q.x, q.y, 4, 0, Math.PI * 2); ctx.fill() }
+            }
+
+            if (S.aura > 0.02) {
+                if (S.aura > 0.3) speedLines(S.B.cx, S.B.cy, t, S.tier ? '190,230,255' : '255,235,140', 0.14 * S.aura);
+                drawAura(g, t, dt);
+            }
+
+            if (S.charge > 0.01 && S.mode !== 'fire' && S.has) {
+                ctx.fillStyle = `rgba(20,70,150,${0.18 * S.charge})`;
+                ctx.fillRect(-20, -20, W + 40, H + 40);
+                const R = (H * 0.05 + S.charge * H * 0.085) * (1 + 0.06 * Math.sin(t * 18));
+                for (let i = 0; i < 2; i++) {
+                    if (Math.random() < S.charge) pin.push({ a: rnd(0, Math.PI * 2), rad: R * rnd(2, 4.4), spin: rnd(2.5, 4.5), life: 1.4, speed: R * rnd(1.4, 2.6) });
+                }
+                for (let i = 0; i < 3; i++) {
+                    const ph = (t * 0.9 + i / 3) % 1;
+                    ctx.strokeStyle = `rgba(150,215,255,${ph * 0.5 * S.charge})`; ctx.lineWidth = 3;
+                    ctx.beginPath(); ctx.arc(S.bx, S.by, R * (4 - 3 * ph), 0, Math.PI * 2); ctx.stroke();
+                }
+                drawBall(S.bx, S.by, R, t, 0.5 + 0.5 * S.charge);
+                if (S.P && S.P.ok) {
+                    for (const q of [S.P.L.palm, S.P.R.palm]) { glow(q.x, q.y, R * 0.6, `rgba(150,220,255,${0.6 * S.charge})`, 'rgba(150,220,255,0)') }
+                }
+            }
+
+            if (S.mode === 'fire') {
+                const dx = Math.cos(S.ang), dy = Math.sin(S.ang);
+                const edge = rayDist(S.bx, S.by, dx, dy);
+                const raw = S.fireT * 2600;
+                const len = Math.min(raw, edge);
+                const w = H * 0.06 + S.ref * 0.25;
+                ctx.fillStyle = 'rgba(20,70,150,0.22)';
+                ctx.fillRect(-20, -20, W + 40, H + 40);
+                speedLines(S.bx, S.by, t, '200,235,255', 0.2);
+                drawBeam(S.bx, S.by, S.ang, len, w, t, len);
+                for (let i = 0; i < 5; i++) {
+                    const d = rnd(0, len);
+                    const side = rnd(-w, w);
+                    ps.push({ x: S.bx + dx * d - dy * side, y: S.by + dy * d + dx * side, vx: -dy * rnd(-320, 320) + dx * rnd(0, 200), vy: dx * rnd(-320, 320) + dy * rnd(0, 200), life: rnd(0.3, 0.8), max: 0.8, col: '170,230,255', size: rnd(2, 4) });
+                }
+                if (raw >= edge) {
+                    const ix = S.bx + dx * edge, iy = S.by + dy * edge;
+                    const pulse = 0.9 + 0.1 * Math.sin(t * 30);
+                    glow(ix, iy, w * 4.5 * pulse, 'rgba(255,255,255,0.9)', 'rgba(80,160,255,0)');
+                    glow(ix, iy, w * 3 * pulse, 'rgba(255,200,110,0.55)', 'rgba(255,140,40,0)');
+                    S.impactT += dt;
+                    if (S.impactT > 0.22) { S.impactT = 0; rings.push({ x: ix, y: iy, r: 10, a: 0.9, c: '255,230,170' }) }
+                    for (let i = 0; i < 8; i++) {
+                        const a = S.ang + Math.PI + rnd(-1.3, 1.3), sp = rnd(300, 900);
+                        ps.push({ x: ix, y: iy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rnd(0.3, 0.9), max: 0.9, col: '255,230,160', size: rnd(2, 5) });
+                    }
+                }
+            }
+
+            for (let i = pin.length - 1; i >= 0; i--) {
+                const p = pin[i];
+                p.rad -= p.speed * dt; p.a += p.spin * dt; p.life -= dt;
+                if (p.rad < 10 || p.life <= 0 || S.mode !== 'charge') { pin.splice(i, 1); continue }
+                const x = S.bx + Math.cos(p.a) * p.rad, y = S.by + Math.sin(p.a) * p.rad;
+                const tx = S.bx + Math.cos(p.a - 0.35) * (p.rad + p.speed * 0.08), ty = S.by + Math.sin(p.a - 0.35) * (p.rad + p.speed * 0.08);
+                ctx.strokeStyle = 'rgba(140,210,255,0.5)'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(tx, ty); ctx.stroke();
+                ctx.fillStyle = 'rgba(190,240,255,0.9)';
+                ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+            }
+
+            for (let i = ps.length - 1; i >= 0; i--) {
+                const p = ps[i];
+                p.life -= dt;
+                if (p.life <= 0) { ps.splice(i, 1); continue }
+                p.x += p.vx * dt; p.y += p.vy * dt;
+                p.vx *= 0.98; p.vy *= 0.98;
+                ctx.fillStyle = `rgba(${p.col},${clamp(p.life / p.max, 0, 1)})`;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+            }
+            if (ps.length > 1500) ps.splice(0, ps.length - 1500);
+
+            for (let i = rings.length - 1; i >= 0; i--) {
+                const r = rings[i];
+                r.r += (r.gr ? 500 : 1400) * dt; r.a -= dt * (r.gr ? 0.9 : 1.6);
+                if (r.a <= 0) { rings.splice(i, 1); continue }
+                ctx.strokeStyle = `rgba(${r.c},${r.a})`; ctx.lineWidth = r.gr ? 5 : 6;
+                ctx.beginPath();
+                if (r.gr) ctx.ellipse(r.x, r.y, r.r, r.r * 0.25, 0, 0, Math.PI * 2);
+                else ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            ctx.globalCompositeOperation = 'source-over';
+
+            for (let i = rocks.length - 1; i >= 0; i--) {
+                const r = rocks[i];
+                r.life -= dt;
+                if (r.life <= 0) { rocks.splice(i, 1); continue }
+                r.vy += 320 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.rot += r.vr * dt;
+                ctx.save();
+                ctx.translate(r.x, r.y); ctx.rotate(r.rot);
+                ctx.globalAlpha = clamp(r.life, 0, 1);
+                ctx.fillStyle = 'rgb(78,66,54)';
+                ctx.fillRect(-r.s / 2, -r.s / 2, r.s, r.s * 0.8);
+                ctx.fillStyle = 'rgba(255,220,140,0.5)';
+                ctx.fillRect(-r.s / 2, -r.s / 2, r.s, r.s * 0.2);
+                ctx.restore();
+            }
+
+
+            ctx.restore();
+
+            if (S.mode === 'fire' && S.fireT < 1.1) {
+                const k = S.fireT / 1.1;
+                const pop = 1 + (1 - Math.min(1, S.fireT * 6)) * 0.6;
+                ctx.save();
+                ctx.translate(W / 2, H * 0.26); ctx.scale(pop, pop);
+                ctx.font = `${Math.min(W * 0.14, H * 0.2)}px Impact,'Arial Black',sans-serif`;
+                ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.globalAlpha = 1 - k;
+                ctx.lineWidth = 10; ctx.strokeStyle = '#1670ff'; ctx.lineJoin = 'round';
+                ctx.strokeText('HAAAAAA!!', 0, 0);
+                ctx.fillStyle = '#ffffff'; ctx.fillText('HAAAAAA!!', 0, 0);
+                ctx.restore();
+            }
+
+            if (S.flash > 0) {
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.fillStyle = `rgba(${S.flashCol},${S.flash * 0.6})`;
+                ctx.fillRect(0, 0, W, H);
+            }
+            ctx.globalCompositeOperation = 'source-over';
+
+            let text = 'SHOW YOUR ARMS AND HANDS', cls = '';
+            if (S.mode === 'fire') { text = 'KAMEHAMEHA!!!'; cls = 'fire' }
+            else if (S.mode === 'charge') {
+                text = S.charge >= 0.8 ? 'STRETCH BOTH ARMS!' : S.charge < 0.25 ? 'KA...' : S.charge < 0.5 ? 'KA-ME...' : S.charge < 0.8 ? 'KA-ME-HA...' : 'KA-ME-HA-ME...';
+            }
+            else if (S.mode === 'aura') {
+                if (S.tier) { text = 'SUPER SAIYAN BLUE!'; cls = 'blue' }
+                else { text = S.auraT < 1.2 ? 'POWER UP!' : 'SUPER SAIYAN! HOLD ' + Math.max(1, Math.ceil(HOLD_BLUE - S.poseT)) + '...'; cls = 'aura' }
+            }
+            else if (S.P && S.P.ok) text = 'CHARGE OR POWER UP';
+            const key = text + cls;
+            if (key !== lastLabel) { label.textContent = text; label.className = cls; lastLabel = key }
+            fill.style.width = (S.charge * 100).toFixed(0) + '%';
+
+            requestAnimationFrame(render);
+        }
+
+        const VER = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+        const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+        let lastTime = -1, errors = 0;
+        function detectLoop() {
+            if (!running) return;
+            if (video.readyState >= 2 && video.currentTime !== lastTime) {
+                lastTime = video.currentTime;
+                try {
+                    poseModel.detectForVideo(video, performance.now(), r => {
+                        latest = r.landmarks[0] || null; latestAt = performance.now();
+                    });
+                    errors = 0;
+                } catch (e) {
+                    if (++errors === 30) { startEl.style.display = 'flex'; msg.style.color = '#ff9d9d'; msg.textContent = 'Tracking error: ' + e.message }
+                }
+            }
+            requestAnimationFrame(detectLoop);
+        }
+
+        async function makeModel() {
+            const { FilesetResolver, PoseLandmarker } = await import(VER + '/vision_bundle.mjs');
+            const files = await FilesetResolver.forVisionTasks(VER + '/wasm');
+            const make = delegate => PoseLandmarker.createFromOptions(files, {
+                baseOptions: { modelAssetPath: MODEL, delegate },
+                runningMode: 'VIDEO', numPoses: 1, outputSegmentationMasks: false
+            });
+            try { return await make('GPU') } catch (e) { return await make('CPU') }
+        }
+
+        async function begin() {
+            goBtn.disabled = true;
+            msg.style.color = '#c9d6f2';
+            msg.textContent = 'Starting camera...';
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+                video.srcObject = stream;
+                await video.play();
+                msg.textContent = 'Loading body tracker...';
+                poseModel = await makeModel();
+                running = true;
+                startEl.style.display = 'none';
+                hud.style.display = 'block';
+                detectLoop();
+            } catch (err) {
+                msg.style.color = '#ff9d9d';
+                msg.textContent = err && err.message ? err.message : 'Could not start the camera.';
+                goBtn.disabled = false;
+            }
+        }
+
+        goBtn.addEventListener('click', begin);
+        requestAnimationFrame(t => { prev = t; render(t) });
+    </script>
+</body>
+
+</html>
